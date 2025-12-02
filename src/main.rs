@@ -1,0 +1,66 @@
+use actix_web::{web, App, HttpServer};
+use dotenv::dotenv;
+use sqlx::sqlite::SqlitePoolOptions;
+use std::env;
+use std::fs;
+
+mod auth;
+mod db;
+mod handlers;
+mod middleware;
+mod models;
+
+use auth::AppState;
+use handlers::{login, protected, register};
+
+#[actix_web::main]
+async fn main() -> std::io::Result<()> {
+    dotenv().ok();
+    env_logger::init();
+
+    // Database connection
+    let database_url = env::var("DATABASE_URL").unwrap_or_else(|_| "sqlite:auth.db".to_string());
+    if !std::path::Path::new(&database_url).exists(){
+        fs::File::create(&database_url).expect("Failed to create database file");
+    }
+    println!("Connecting to database: {}", database_url);
+    
+    let pool = SqlitePoolOptions::new()
+        .max_connections(5)
+        .connect(&database_url)
+        .await
+        .expect("Failed to create database pool");
+    
+    // Initialize database schema
+    let app_state = AppState::new(pool.clone());
+    app_state.user_repo.init()
+        .await
+        .expect("Failed to initialize database");
+    
+    let host = env::var("HOST").unwrap_or_else(|_| "127.0.0.1".to_string());
+    let port = env::var("PORT").unwrap_or_else(|_| "8080".to_string());
+    let bind_address = format!("{}:{}", host, port);
+
+    println!("Starting server on http://{}", bind_address);
+
+    HttpServer::new(move || {
+        App::new()
+            .app_data(web::Data::new(AppState::new(pool.clone())))
+            .service(
+                web::scope("/api")
+                    .service(
+                        web::scope("/auth")
+                            .service(web::resource("/register").route(web::post().to(register)))
+                            .service(web::resource("/login").route(web::post().to(login))),
+                    )
+                    .service(
+                        web::scope("")
+                            .wrap(middleware::Auth)
+                            .service(web::resource("/protected").route(web::get().to(protected))),
+                    ),
+            )
+    })
+    .bind(&bind_address)?
+    .run()
+    .await
+}

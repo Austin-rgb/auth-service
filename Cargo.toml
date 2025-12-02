@@ -1,0 +1,20 @@
+[package]
+name = "jwt-auth-system"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+actix-web = "4.4"
+actix-rt = "2.9"
+jsonwebtoken = "9"
+serde = { version = "1", features = ["derive"] }
+chrono = { version = "0.4", features = ["serde"] }
+bcrypt = "0.15"
+dotenv = "0.15"
+env_logger = "0.11"
+log = "0.4"
+sqlx = { version = "0.7", features = ["sqlite", "runtime-tokio-native-tls", "chrono", "migrate"] }
+tokio = { version = "1.35", features = ["full"] }
+thiserror = "1.0"
+futures-util = "0.3.31"
+uuid = { version = "1.7", features = ["v4", "serde"] }
