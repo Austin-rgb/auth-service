@@ -6,7 +6,7 @@ use actix_web::Error;
 use futures_util::future::{ready, LocalBoxFuture, Ready};
 use std::rc::Rc;
 
-use crate::auth::{self};
+use crate::auth2::{self};
 
 pub struct Auth;
 
@@ -55,7 +55,7 @@ where
                         if header_str.starts_with("Bearer ") {
                             let token = header_str.trim_start_matches("Bearer ").trim();
                             
-                            match auth::validate_jwt(token) {
+                            match auth2::validate_jwt(token) {
                                 Ok(claims) => {
                                     // Inject claims into request extensions
                                     req.extensions_mut().insert(claims);

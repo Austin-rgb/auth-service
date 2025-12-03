@@ -4,13 +4,13 @@ use sqlx::sqlite::SqlitePoolOptions;
 use std::env;
 use std::fs;
 
-mod auth;
+mod auth2;
 mod db;
 mod handlers;
 mod middleware;
 mod models;
 
-use auth::AppState;
+use auth2::AppState;
 use handlers::{login, protected, register};
 
 #[actix_web::main]

@@ -1,10 +1,10 @@
 use actix_web::{web, HttpResponse, Responder};
-use crate::auth::{self, Claims};
+use crate::auth2::{self, Claims};
 use crate::db::DbError;
 use crate::models::{ApiResponse, LoginRequest, LoginResponse, ProtectedResponse, RegisterRequest};
 
 pub async fn register(
-    data: web::Data<auth::AppState>,
+    data: web::Data<auth2::AppState>,
     req: web::Json<RegisterRequest>,
 ) -> impl Responder {
     // Validate input
@@ -19,7 +19,7 @@ pub async fn register(
     }
     
     // Hash password
-    let password_hash = match auth::hash_password(&req.password) {
+    let password_hash = match auth2::hash_password(&req.password) {
         Ok(hash) => hash,
         Err(_) => {
             return HttpResponse::InternalServerError()
@@ -47,7 +47,7 @@ pub async fn register(
 }
 
 pub async fn login(
-    data: web::Data<auth::AppState>,
+    data: web::Data<auth2::AppState>,
     req: web::Json<LoginRequest>,
 ) -> impl Responder {
     // Validate input
@@ -71,7 +71,7 @@ pub async fn login(
     };
     
     // Verify password
-    match auth::verify_password(&req.password, &user.password_hash) {
+    match auth2::verify_password(&req.password, &user.password_hash) {
         Ok(is_valid) => {
             if !is_valid {
                 return HttpResponse::Unauthorized()
@@ -79,7 +79,7 @@ pub async fn login(
             }
             
             // Create JWT token
-            match auth::create_jwt(&user.username, &user.id) {
+            match auth2::create_jwt(&user.username, &user.id) {
                 Ok(token) => {
                     HttpResponse::Ok().json(ApiResponse::success(
                         LoginResponse { token },
