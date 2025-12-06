@@ -6,7 +6,6 @@ use sqlx::SqlitePool;
 use rand::{distributions::Alphanumeric, Rng};
 use std::env;
 use std::fs;
-use crate::db;
 use rand::rngs::OsRng;
 use rand::RngCore;
 use uuid::Uuid;
@@ -118,13 +117,6 @@ pub fn verify_password(password: &str, hash: &str) -> Result<bool, bcrypt::Bcryp
     bcrypt::verify(password, hash)
 }
 
-pub fn generate_refresh_token_string() -> String {
-    rand::thread_rng()
-        .sample_iter(&Alphanumeric)
-        .take(64)
-        .map(char::from)
-        .collect()
-}
 
 pub fn create_access_token(username: &str, user_id: &str) -> Result<String, jsonwebtoken::errors::Error> {
     let config = JwtConfig::from_env();
@@ -163,25 +155,3 @@ pub fn create_token_pair(username: &str, user_id: &str) -> Result<TokenPair, jso
     })
 }
 
-pub fn validate_access_token(token: &str) -> Result<Claims, jsonwebtoken::errors::Error> {
-    validate_token(token, "access")
-}
-
-
-pub fn validate_token(token: &str, expected_type: &str) -> Result<Claims, jsonwebtoken::errors::Error> {
-    let config = JwtConfig::from_env();
-    
-    let validation = Validation::new(Algorithm::RS256);
-    let decoded = decode::<Claims>(
-        token,
-        &DecodingKey::from_rsa_pem(&config.public_key.as_bytes()).expect("Invalid rsa public key"),
-        &validation,
-    )?;
-    
-    // Check token type
-    if decoded.claims.token_type != expected_type {
-        return Err(jsonwebtoken::errors::ErrorKind::InvalidToken.into());
-    }
-    
-    Ok(decoded.claims)
-}
