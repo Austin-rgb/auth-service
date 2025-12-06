@@ -1230,6 +1230,7 @@ version = "0.1.0"
 dependencies = [
  "actix-rt",
  "actix-web",
+ "base64 0.22.1",
  "bcrypt",
  "chrono",
  "dotenv",
@@ -1237,6 +1238,7 @@ dependencies = [
  "futures-util",
  "jsonwebtoken",
  "log",
+ "rand 0.8.5",
  "serde",
  "sqlx",
  "thiserror 1.0.69",

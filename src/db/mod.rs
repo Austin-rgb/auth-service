@@ -13,6 +13,18 @@ pub enum DbError {
     
     #[error("User not found")]
     UserNotFound,
+
+   #[error("Refresh token not found")]
+    RefreshTokenNotFound,
+    
+    #[error("Refresh token expired")]
+    RefreshTokenExpired,
+
+    #[error("Database error")]
+    DatabaseError,
+    
+    #[error("Refresh token revoked")]
+    RefreshTokenRevoked,
     
     #[error("Invalid credentials")]
     InvalidCredentials,
@@ -26,6 +38,17 @@ pub struct User {
     pub created_at: chrono::DateTime<chrono::Utc>,
     pub updated_at: chrono::DateTime<chrono::Utc>,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct RefreshToken {
+    pub id: String,
+    pub user_id: String,
+    pub token: String,
+    pub expires_at: chrono::DateTime<chrono::Utc>,
+    pub revoked: bool,
+    pub created_at: chrono::DateTime<chrono::Utc>,
+}
+
 
 impl<'r> FromRow<'r, SqliteRow> for User {
     fn from_row(row: &'r SqliteRow) -> Result<Self, sqlx::Error> {
@@ -62,6 +85,36 @@ impl UserRepository {
         )
         .execute(&self.pool)
         .await?;
+
+    // Create refresh_tokens table
+        sqlx::query(
+            r#"
+            CREATE TABLE IF NOT EXISTS refresh_tokens (
+                id TEXT PRIMARY KEY,
+                user_id TEXT NOT NULL,
+                token TEXT UNIQUE NOT NULL,
+                expires_at DATETIME NOT NULL,
+                revoked BOOLEAN DEFAULT FALSE,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+            )
+            "#
+        )
+        .execute(&self.pool)
+        .await?;
+        
+        // Create indexes
+        sqlx::query("CREATE INDEX IF NOT EXISTS idx_users_username ON users(username)")
+            .execute(&self.pool)
+            .await?;
+        
+        sqlx::query("CREATE INDEX IF NOT EXISTS idx_refresh_tokens_token ON refresh_tokens(token)")
+            .execute(&self.pool)
+            .await?;
+        
+        sqlx::query("CREATE INDEX IF NOT EXISTS idx_refresh_tokens_user_id ON refresh_tokens(user_id)")
+            .execute(&self.pool)
+            .await?;
         
         Ok(())
     }
@@ -111,4 +164,92 @@ impl UserRepository {
             .map_err(|_| DbError::UserNotFound)
             .and_then(|row| Ok(User::from_row(&row)?))
     }
+
+pub async fn create_refresh_token(&self, user_id: &str, token: &str, expires_in_days: i64) -> Result<RefreshToken, DbError> {
+        let id = Uuid::new_v4().to_string();
+        let expires_at = chrono::Utc::now() + chrono::Duration::days(expires_in_days);
+        let created_at = chrono::Utc::now();
+        
+        sqlx::query(
+            r#"
+            INSERT INTO refresh_tokens (id, user_id, token, expires_at, revoked, created_at)
+            VALUES (?, ?, ?, ?, FALSE, ?)
+            "#
+        )
+        .bind(&id)
+        .bind(user_id)
+        .bind(token)
+        .bind(expires_at)
+        .bind(created_at)
+        .execute(&self.pool)
+        .await?;
+        
+        Ok(RefreshToken {
+            id,
+            user_id: user_id.to_string(),
+            token: token.to_string(),
+            expires_at,
+            revoked: false,
+            created_at,
+        })
+    }
+    
+
+pub async fn get_refresh_token(&self, token: &str) -> Result<RefreshToken, DbError> {
+    sqlx::query_as::<_, RefreshToken>(
+        r#"
+        SELECT * FROM refresh_tokens
+        WHERE token = ? AND revoked = FALSE
+        "#
+    )
+    .bind(token)
+    .fetch_one(&self.pool)
+    .await
+    .map_err(|err| match err {
+        sqlx::Error::RowNotFound => DbError::RefreshTokenNotFound,
+        other => {
+            eprintln!("SQLx error: {:?}", other);
+            DbError::DatabaseError
+        }
+    })
+}
+    
+    pub async fn revoke_refresh_token(&self, token: &str) -> Result<(), DbError> {
+        let result = sqlx::query(
+            "UPDATE refresh_tokens SET revoked = TRUE WHERE token = ?"
+        )
+        .bind(token)
+        .execute(&self.pool)
+        .await?;
+        
+        if result.rows_affected() == 0 {
+            Err(DbError::RefreshTokenNotFound)
+        } else {
+            Ok(())
+        }
+    }
+    
+    pub async fn revoke_all_user_tokens(&self, user_id: &str) -> Result<(), DbError> {
+        sqlx::query(
+            "UPDATE refresh_tokens SET revoked = TRUE WHERE user_id = ?"
+        )
+        .bind(user_id)
+        .execute(&self.pool)
+        .await?;
+        
+        Ok(())
+    }
+    
+    pub async fn cleanup_expired_tokens(&self) -> Result<u64, DbError> {
+        let now = chrono::Utc::now();
+        let result = sqlx::query(
+            "DELETE FROM refresh_tokens WHERE expires_at < ? OR revoked = TRUE"
+        )
+        .bind(now)
+        .execute(&self.pool)
+        .await?;
+        
+        Ok(result.rows_affected())
+    }
+
 }

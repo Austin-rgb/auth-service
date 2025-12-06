@@ -18,3 +18,5 @@ tokio = { version = "1.35", features = ["full"] }
 thiserror = "1.0"
 futures-util = "0.3.31"
 uuid = { version = "1.7", features = ["v4", "serde"] }
+rand = "0.8"
+base64 = "0.22.1"

@@ -50,8 +50,11 @@ async fn main() -> std::io::Result<()> {
                 web::scope("/api")
                     .service(
                         web::scope("/auth")
+                          .route("/refresh", web::post().to(handlers::refresh))
+                        .route("/logout", web::post().to(handlers::logout))
                             .service(web::resource("/register").route(web::post().to(register)))
                             .service(web::resource("/login").route(web::post().to(login))),
+
                     )
                     .service(
                         web::scope("")
