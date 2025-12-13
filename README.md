@@ -47,7 +47,7 @@ Quick Start
 
 ```bash
 # Clone the repository
-git clone <your-repo-url>
+git clone https://gitHub.com/Austin-rgb/auth-service
 cd jwt-auth-system
 
 # Build the project
