@@ -17,9 +17,9 @@ Features
 
 Prerequisites
 
-· Rust 1.70+ (Install Rust)
-· SQLite3 development libraries
-· Python 3.8+ (for testing client)
+- Rust 1.70+ (Install Rust)
+- SQLite3 development libraries
+- Python 3.8+ (for testing client)
 
 Installing SQLite
 
@@ -53,8 +53,11 @@ cd jwt-auth-system
 # Build the project
 cargo build --release
 
-# Or run directly
-cargo run
+# Run signer process
+cargo run --bin hs256_signer &
+
+# Run web service 
+cargo run --bin jwt-auth-service
 ```
 
 2. Configuration
