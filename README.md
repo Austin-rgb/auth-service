@@ -4,16 +4,16 @@ A secure, production-ready authentication system built with Rust (Actix-web) and
 
 Features
 
-· ✅ User Registration & Login with secure password hashing
-· ✅ JWT-based authentication with access & refresh tokens
-· ✅ Token refresh mechanism
-· ✅ Token revocation (logout)
-· ✅ Protected API routes with middleware
-· ✅ SQLite database persistence
-· ✅ Comprehensive error handling
-· ✅ RESTful API design
-· ✅ CORS support ready
-· ✅ Environment-based configuration
+- User Registration & Login with secure password hashing
+- JWT-based authentication with access & refresh tokens
+- Token refresh mechanism
+- Token revocation (logout)
+- Protected API routes with middleware
+- SQLite database persistence
+- Comprehensive error handling
+- RESTful API design
+- CORS support ready
+- Environment-based configuration
 
 Prerequisites
 
