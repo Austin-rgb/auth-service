@@ -1,16 +1,15 @@
 use crate::db::UserRepository;
 use chrono::{Duration, Utc};
-use jsonwebtoken::{decode, encode, Algorithm, DecodingKey, EncodingKey, Header, Validation};
 use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
-use rand::{distributions::Alphanumeric, Rng};
 use std::env;
-use std::fs;
 use rand::rngs::OsRng;
 use rand::RngCore;
 use uuid::Uuid;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
-
+use tokio::net::UnixStream;
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use serde_json::json;
 
 pub struct AppState {
     pub user_repo: UserRepository,
@@ -36,7 +35,7 @@ pub struct Claims {
 
 impl Claims {
 
-pub fn new_access_token(username: String, user_id: String) -> Self {
+pub fn new(username: String, user_id: String) -> Self {
         let iat = Utc::now();
         let exp = iat + Duration::minutes(15); // Access token: 15 minutes
 
@@ -59,31 +58,16 @@ pub struct TokenPair {
 }
 
 pub struct JwtConfig {
-    pub private_key: String,
-    pub public_key: String,
-    pub expiration_hours: i64,
+
 pub access_token_expiry_minutes: i64,
     pub refresh_token_expiry_days: i64,
 }
 
 impl JwtConfig {
     pub fn from_env() -> Self {
-        let private_path = env::var("JWT_PRIVATE_KEY")
-            .expect("Missing JWT_PRIVATE_KEY env variable (RSA private key PEM)");
-        let private = fs::read_to_string(&private_path).expect("Failed to read private key file");
-
-        let public_path = env::var("JWT_PUBLIC_KEY")
-            .expect("Missing JWT_PUBLIC_KEY env variable (RSA public key PEM)");
-
-        let public = fs::read_to_string(&public_path).expect("Failed to read private key file");
-
+        
         JwtConfig {
-            private_key: private,
-            public_key: public,
-            expiration_hours: env::var("JWT_EXPIRATION_HOURS")
-                .unwrap_or_else(|_| "24".to_string())
-                .parse()
-                .unwrap_or(24),
+            
 access_token_expiry_minutes: env::var("ACCESS_TOKEN_EXPIRY_MINUTES")
                 .unwrap_or_else(|_| "15".to_string())
                 .parse()
@@ -98,39 +82,12 @@ access_token_expiry_minutes: env::var("ACCESS_TOKEN_EXPIRY_MINUTES")
 }
 
 
-pub fn validate_jwt(token: &str) -> Result<Claims, jsonwebtoken::errors::Error> {
-    let config = JwtConfig::from_env();
-
-    let public_key = DecodingKey::from_rsa_pem(config.public_key.as_bytes())
-        .expect("Invalid RSA public key");
-
-    let validation = Validation::new(Algorithm::RS256);
-
-    decode::<Claims>(token, &public_key, &validation).map(|data| data.claims)
-}
-
 pub fn hash_password(password: &str) -> Result<String, bcrypt::BcryptError> {
     bcrypt::hash(password, bcrypt::DEFAULT_COST)
 }
 
 pub fn verify_password(password: &str, hash: &str) -> Result<bool, bcrypt::BcryptError> {
     bcrypt::verify(password, hash)
-}
-
-
-pub fn create_access_token(username: &str, user_id: &str) -> Result<String, jsonwebtoken::errors::Error> {
-    let config = JwtConfig::from_env();
-    let claims = Claims::new_access_token(username.to_string(), user_id.to_string());
-    let header = Header::new(Algorithm::RS256);
-
-    let private_key = EncodingKey::from_rsa_pem(config.private_key.as_bytes())
-        .expect("Invalid RSA private key");
-
-    encode(
-        &header,
-        &claims,
-        &private_key,
-    )
 }
 
 
@@ -145,8 +102,8 @@ pub fn create_refresh_token(_username: &str, _user_id: &str) -> Result<String, j
     Ok(token)
 }
 
-pub fn create_token_pair(username: &str, user_id: &str) -> Result<TokenPair, jsonwebtoken::errors::Error> {
-    let access_token = create_access_token(username, user_id)?;
+pub async fn create_token_pair(username: &str, user_id: &str) -> Result<TokenPair, anyhow::Error> {
+    let access_token = create_access_token(username, user_id).await?;
     let refresh_token = create_refresh_token(username, user_id)?;
     
     Ok(TokenPair {
@@ -155,3 +112,68 @@ pub fn create_token_pair(username: &str, user_id: &str) -> Result<TokenPair, jso
     })
 }
 
+pub async fn create_access_token(username: &str, user_id: &str) -> Result<String, anyhow::Error> {
+    // Read socket path from environment
+    let path = std::env::var("F_SOCKET_PATH")
+        .unwrap_or_else(|_| "/tmp/f_service.sock".to_string());
+
+    // Connect to the signer process (B or C)
+    let stream = UnixStream::connect(&path).await
+        .map_err(|e| anyhow::anyhow!("Failed to connect to signer at {}: {}", path, e))?;
+
+    let (r, mut w) = stream.into_split();
+    let mut reader = BufReader::new(r);
+    let mut response = String::new();
+
+    // Create claims
+    let claims = Claims::new(username.to_string(), user_id.to_string());
+    let claims_json = serde_json::to_string(&claims)?;
+
+    // Send claims to signer process
+    w.write_all(format!("{}\n", claims_json).as_bytes()).await?;
+
+    // Read the token response
+    reader.read_line(&mut response).await?;
+
+    let token = response.trim();
+    if token.starts_with("TOKEN ") {
+        Ok(token[6..].to_string()) // Strip "TOKEN " prefix
+    } else {
+        Err(anyhow::anyhow!("Invalid token response from signer: {}", token))
+    }
+}
+
+pub async fn validate_jwt(token: &str) -> Result<Claims, anyhow::Error> {
+    let path = std::env::var("F_SOCKET_PATH")
+        .unwrap_or_else(|_| "/tmp/f_service.sock".to_string());
+
+    let stream = UnixStream::connect(&path).await?;
+    let (r, mut w) = stream.into_split();
+    let mut reader = BufReader::new(r);
+
+    let request = json!({
+        "cmd": "validate",
+        "token": token
+    });
+
+    w.write_all(format!("{}\n", request).as_bytes()).await?;
+
+    let mut response = String::new();
+    reader.read_line(&mut response).await?;
+
+    let resp: serde_json::Value = serde_json::from_str(&response)?;
+// Extract error message as owned string
+let error_message = resp["error"]
+    .as_str()
+    .unwrap_or("Unknown error")
+    .to_string();
+
+
+    if !resp["ok"].as_bool().unwrap_or(false) {
+        return Err(anyhow::anyhow!(error_message));
+    }
+
+    let claims: Claims = serde_json::from_value(resp["claims"].clone())?;
+
+    Ok(claims)
+}

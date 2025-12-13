@@ -44,7 +44,7 @@ where
     type Future = LocalBoxFuture<'static, Result<Self::Response, Self::Error>>;
 
     actix_web::dev::forward_ready!(service);
-
+/*
     fn call(&self, req: ServiceRequest) -> Self::Future {
         let auth_header = req.headers().get(header::AUTHORIZATION);
         
@@ -55,7 +55,7 @@ where
                         if header_str.starts_with("Bearer ") {
                             let token = header_str.trim_start_matches("Bearer ").trim();
                             
-                            match auth2::validate_jwt(token) {
+                            match auth2::validate_jwt(token).await {
                                 Ok(claims) => {
                                     // Inject claims into request extensions
                                     req.extensions_mut().insert(claims);
@@ -81,4 +81,37 @@ where
             }
         }
     }
+*/
+fn call(&self, req: ServiceRequest) -> Self::Future {
+    let svc = Rc::clone(&self.service);
+
+    Box::pin(async move {
+        let auth_header = req.headers().get(header::AUTHORIZATION)
+            .ok_or_else(|| ErrorUnauthorized("Missing authorization header"))?;
+
+        let header_str = auth_header.to_str()
+            .map_err(|_| ErrorUnauthorized("Invalid authorization header"))?;
+
+        if !header_str.starts_with("Bearer ") {
+            return Err(ErrorUnauthorized("Invalid authorization header format"));
+        }
+
+        let token = header_str.trim_start_matches("Bearer ").trim();
+
+        // << NOW WE CAN AWAIT >>
+        let claims = match auth2::validate_jwt(token).await {
+            Ok(c) => c,
+            Err(e) => {
+                println!("JWT validation error: {:?}", e);
+                return Err(ErrorUnauthorized("Invalid or expired token"));
+            }
+        };
+
+        // store claims in request extensions
+        req.extensions_mut().insert(claims);
+
+        // forward request to next service
+        svc.call(req).await
+    })
+}
 }

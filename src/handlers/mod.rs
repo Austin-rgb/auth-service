@@ -79,7 +79,7 @@ pub async fn login(
             }
             
             // Create JWT token
-            match auth2::create_token_pair(&user.username, &user.id) {
+            match auth2::create_token_pair(&user.username, &user.id).await {
                 Ok(token) => {
                     let config = auth2::JwtConfig::from_env();
                     let _ = data.user_repo.create_refresh_token(
@@ -185,7 +185,7 @@ pub async fn refresh(
     }
     
     // Create new token pair
-    match auth2::create_token_pair(&user.username, &user.id) {
+    match auth2::create_token_pair(&user.username, &user.id).await {
         Ok(token_pair) => {
             // Store new refresh token in database
             let config = auth2::JwtConfig::from_env();
