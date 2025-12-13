@@ -50,6 +50,10 @@ access_token_expiry_minutes: env::var("ACCESS_TOKEN_EXPIRY_MINUTES")
     }
 }
 
+fn signer_socket() -> String {
+    let tmpdir = env::var("TMPDIR").unwrap();
+format!("{}/jwt-signer.sock", tmpdir)
+}
 
 pub fn hash_password(password: &str) -> Result<String, bcrypt::BcryptError> {
     bcrypt::hash(password, bcrypt::DEFAULT_COST)
@@ -82,41 +86,40 @@ pub async fn create_token_pair(username: &str, user_id: &str) -> Result<TokenPai
 }
 
 pub async fn create_access_token(username: &str, user_id: &str) -> Result<String, anyhow::Error> {
-    // Read socket path from environment
-let tmpdir = std::env::var("TMPDIR").unwrap();
-    let path = format!("{}/jwt-auth.sock",tmpdir);
+    let path = signer_socket();
 
-    // Connect to the signer process (B or C)
     let stream = UnixStream::connect(&path).await
         .map_err(|e| anyhow::anyhow!("Failed to connect to signer at {}: {}", path, e))?;
 
     let (r, mut w) = stream.into_split();
     let mut reader = BufReader::new(r);
-    let mut response = String::new();
 
-    // Create claims
     let claims = Claims::new(username.to_string(), user_id.to_string());
-    let claims_json = serde_json::to_string(&claims)?;
 
-    // Send claims to signer process
-    w.write_all(format!("{}\n", claims_json).as_bytes()).await?;
+    let request = json!({
+        "cmd": "sign",
+        "claims": claims
+    });
 
-    // Read the token response
+    w.write_all(format!("{}\n", request).as_bytes()).await?;
+
+    let mut response = String::new();
     reader.read_line(&mut response).await?;
 
-    let token = response.trim();
-    if token.starts_with("TOKEN ") {
-        Ok(token[6..].to_string()) // Strip "TOKEN " prefix
+    let response = response.trim();
+
+    if let Some(token) = response.strip_prefix("TOKEN ") {
+        Ok(token.to_string())
+    } else if let Some(err) = response.strip_prefix("ERROR ") {
+        Err(anyhow::anyhow!("Signer error: {}", err))
     } else {
-        Err(anyhow::anyhow!("Invalid token response from signer: {}", token))
+        Err(anyhow::anyhow!("Invalid signer response: {}", response))
     }
 }
 
 pub async fn validate_jwt(token: &str) -> Result<Claims, anyhow::Error> {
-    
-    // Read socket path from environment
-let tmpdir = std::env::var("TMPDIR").unwrap();
-    let path = format!("{}/jwt-auth.sock",tmpdir);
+    let path = signer_socket();
+
     let stream = UnixStream::connect(&path).await?;
     let (r, mut w) = stream.into_split();
     let mut reader = BufReader::new(r);
@@ -131,19 +134,14 @@ let tmpdir = std::env::var("TMPDIR").unwrap();
     let mut response = String::new();
     reader.read_line(&mut response).await?;
 
-    let resp: serde_json::Value = serde_json::from_str(&response)?;
-// Extract error message as owned string
-let error_message = resp["error"]
-    .as_str()
-    .unwrap_or("Unknown error")
-    .to_string();
+    let response = response.trim();
 
-
-    if !resp["ok"].as_bool().unwrap_or(false) {
-        return Err(anyhow::anyhow!(error_message));
+    if let Some(claims_json) = response.strip_prefix("VALID ") {
+        let claims: Claims = serde_json::from_str(claims_json)?;
+        Ok(claims)
+    } else if let Some(err) = response.strip_prefix("ERROR ") {
+        Err(anyhow::anyhow!("JWT validation failed: {}", err))
+    } else {
+        Err(anyhow::anyhow!("Invalid signer response: {}", response))
     }
-
-    let claims: Claims = serde_json::from_value(resp["claims"].clone())?;
-
-    Ok(claims)
 }
