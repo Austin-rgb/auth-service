@@ -4,6 +4,7 @@ use sqlx::sqlite::SqlitePoolOptions;
 use std::env;
 use std::fs;
 
+mod common;
 mod auth2;
 mod db;
 mod handlers;

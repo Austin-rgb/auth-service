@@ -1,15 +1,13 @@
 use crate::db::UserRepository;
-use chrono::{Duration, Utc};
-use serde::{Deserialize, Serialize};
 use sqlx::SqlitePool;
 use std::env;
 use rand::rngs::OsRng;
 use rand::RngCore;
-use uuid::Uuid;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use tokio::net::UnixStream;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use serde_json::json;
+use crate::common::Claims;
 
 pub struct AppState {
     pub user_repo: UserRepository,
@@ -22,7 +20,7 @@ impl AppState {
         }
     }
 }
-
+/*
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Claims {
     pub sub: String,
@@ -51,7 +49,7 @@ pub fn new(username: String, user_id: String) -> Self {
     
 
 }
-
+*/
 pub struct TokenPair {
     pub access_token: String,
     pub refresh_token: String,

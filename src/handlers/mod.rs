@@ -1,5 +1,6 @@
 use actix_web::{web, HttpResponse, Responder};
-use crate::auth2::{self, Claims};
+use crate::auth2;
+use crate::common::Claims;
 use crate::db::DbError;
 use crate::models::{ApiResponse, LoginRequest, LoginResponse, LogoutRequest, LogoutResponse, RefreshRequest, RefreshResponse, ProtectedResponse, RegisterRequest};
 
