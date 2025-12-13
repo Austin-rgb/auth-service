@@ -1,6 +1,6 @@
 JWT Authentication System
 
-A secure, production-ready authentication system built with Rust (Actix-web) and SQLite, featuring JWT-based authentication, refresh tokens, and protected API routes.
+A simple, secure, production-ready authentication system built with Rust (Actix-web) and SQLite, featuring JWT-based authentication, refresh tokens, and protected API routes.
 
 Features
 
