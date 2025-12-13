@@ -9,8 +9,9 @@ use common::Claims;
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    let path = env::var("SOCK_PATH")
-        .context("SOCK_PATH not defined")?;
+    // Read socket path from environment
+let tmpdir = std::env::var("TMPDIR").unwrap();
+    let path = format!("{}/jwt-auth.sock",tmpdir);
     let _ = std::fs::remove_file(&path);
 
     let listener = UnixListener::bind(&path)?;

@@ -20,36 +20,7 @@ impl AppState {
         }
     }
 }
-/*
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct Claims {
-    pub sub: String,
-    pub user_id: String,
-    pub token_type: String, // "access" or "refresh"
-    pub exp: usize,
-    pub iat: usize,
-    pub jti: String, // new: unique token id (uuid)
-}
 
-impl Claims {
-
-pub fn new(username: String, user_id: String) -> Self {
-        let iat = Utc::now();
-        let exp = iat + Duration::minutes(15); // Access token: 15 minutes
-
-        Claims {
-            sub: username,
-            user_id,
-            token_type: "access".to_string(),
-            iat: iat.timestamp() as usize,
-            exp: exp.timestamp() as usize,
-            jti: Uuid::new_v4().to_string()
-        }
-    }
-    
-
-}
-*/
 pub struct TokenPair {
     pub access_token: String,
     pub refresh_token: String,
@@ -112,8 +83,8 @@ pub async fn create_token_pair(username: &str, user_id: &str) -> Result<TokenPai
 
 pub async fn create_access_token(username: &str, user_id: &str) -> Result<String, anyhow::Error> {
     // Read socket path from environment
-    let path = std::env::var("F_SOCKET_PATH")
-        .unwrap_or_else(|_| "/tmp/f_service.sock".to_string());
+let tmpdir = std::env::var("TMPDIR").unwrap();
+    let path = format!("{}/jwt-auth.sock",tmpdir);
 
     // Connect to the signer process (B or C)
     let stream = UnixStream::connect(&path).await
@@ -142,9 +113,10 @@ pub async fn create_access_token(username: &str, user_id: &str) -> Result<String
 }
 
 pub async fn validate_jwt(token: &str) -> Result<Claims, anyhow::Error> {
-    let path = std::env::var("F_SOCKET_PATH")
-        .unwrap_or_else(|_| "/tmp/f_service.sock".to_string());
-
+    
+    // Read socket path from environment
+let tmpdir = std::env::var("TMPDIR").unwrap();
+    let path = format!("{}/jwt-auth.sock",tmpdir);
     let stream = UnixStream::connect(&path).await?;
     let (r, mut w) = stream.into_split();
     let mut reader = BufReader::new(r);
