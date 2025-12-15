@@ -40,6 +40,16 @@ pub struct User {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
+pub struct PasswordReset {
+    pub id: String,
+    pub user_id: String,
+    pub token_hash: String,
+    pub expires_at: chrono::DateTime<chrono::Utc>,
+    pub used: bool,
+    pub created_at: chrono::DateTime<chrono::Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, FromRow)]
 pub struct RefreshToken {
     pub id: String,
     pub user_id: String,
@@ -102,6 +112,22 @@ impl UserRepository {
         )
         .execute(&self.pool)
         .await?;
+
+sqlx::query(
+    r#"
+    CREATE TABLE IF NOT EXISTS password_resets (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        token_hash TEXT UNIQUE NOT NULL,
+        expires_at DATETIME NOT NULL,
+        used BOOLEAN DEFAULT FALSE,
+        created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )
+    "#
+)
+.execute(&self.pool)
+.await?;
         
         // Create indexes
         sqlx::query("CREATE INDEX IF NOT EXISTS idx_users_username ON users(username)")
@@ -251,5 +277,91 @@ pub async fn get_refresh_token(&self, token: &str) -> Result<RefreshToken, DbErr
         
         Ok(result.rows_affected())
     }
+pub async fn update_password(
+    &self,
+    user_id: &str,
+    password_hash: &str,
+) -> Result<(), DbError> {
+    sqlx::query(
+        r#"UPDATE users SET password_hash = $1 WHERE id = $2"#,
+    )
+.bind(password_hash)
+.bind(user_id)
+    .execute(&self.pool)
+    .await
+    .map_err(|_| DbError::DatabaseError)?;
+
+    Ok(())
+}
+
+pub async fn create_password_reset(
+    &self,
+    user_id: &str,
+    token_hash: &str,
+    expires_at: chrono::DateTime<chrono::Utc>,
+) -> Result<(), DbError> {
+    sqlx::query(
+        r#"
+        INSERT INTO password_resets (user_id, token_hash, expires_at)
+        VALUES ($1, $2, $3)
+        "#
+    )
+    .bind(user_id)
+    .bind(token_hash)
+    .bind(expires_at)
+    .execute(&self.pool)
+    .await
+    .map_err(|_| DbError::DatabaseError)?;
+
+    Ok(())
+}
+
+pub async fn mark_reset_used(
+    &self,
+    reset_id: &str,
+) -> Result<(), DbError> {
+    sqlx::query(
+        "UPDATE password_resets SET used = TRUE WHERE id = $1"
+    )
+    .bind(reset_id)
+    .execute(&self.pool)
+    .await
+    .map_err(|_| DbError::DatabaseError)?;
+
+    Ok(())
+}
+/*
+pub async fn get_password_reset(
+    &self,
+    token_hash: &str,
+) -> Result<PasswordReset, DbError> {
+    
+sqlx::query(
+    "UPDATE users SET password_hash = $1 WHERE id = $2"
+)
+.bind(password_hash)
+.bind(user_id)
+.execute(&self.pool)
+.await
+.map_err(|_| DbError::DatabaseError)?;
+    Ok(reset)
+}
+*/
+pub async fn get_password_reset(
+    &self,
+    token_hash: &str,
+) -> Result<PasswordReset, DbError> {
+    sqlx::query_as::<_, PasswordReset>(
+        r#"
+        SELECT *
+        FROM password_resets
+        WHERE token_hash = ? AND used = FALSE
+        "#
+    )
+    .bind(token_hash)
+    .fetch_one(&self.pool)
+    .await
+    .map_err(|_| DbError::RefreshTokenNotFound)
+}
 
 }
