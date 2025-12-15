@@ -53,6 +53,9 @@ async fn main() -> std::io::Result<()> {
                         web::scope("/auth")
                           .route("/refresh", web::post().to(handlers::refresh))
                         .route("/logout", web::post().to(handlers::logout))
+.route("/change_password", web::post().to(handlers::change_password))
+.route("/request_password_reset",web::post().to(handlers::request_password_reset))
+.route("/confirm_password_reset",web::post().to(handlers::confirm_password_reset))
                             .service(web::resource("/register").route(web::post().to(register)))
                             .service(web::resource("/login").route(web::post().to(login))),
 
