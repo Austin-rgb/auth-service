@@ -14,7 +14,6 @@ mod common;
 use common::Claims;
 
 use serde::Deserialize;
-use serde_json::Value;
 
 #[derive(Deserialize)]
 #[serde(tag = "cmd")]
@@ -29,7 +28,7 @@ enum Request {
 #[tokio::main]
 async fn main() -> Result<()> {
     let tmpdir = env::var("TMPDIR").unwrap_or_else(|_| "/tmp".to_string());
-    let path = format!("{}/jwt-hs256.sock", tmpdir);
+    let path = format!("{}/jwt-signer.sock", tmpdir);
     let _ = std::fs::remove_file(&path);
 
     let listener = UnixListener::bind(&path)?;

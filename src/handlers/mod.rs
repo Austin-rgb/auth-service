@@ -269,6 +269,7 @@ pub async fn change_password(
     claims: web::ReqData<Claims>,
     req: web::Json<ChangePasswordRequest>,
 ) -> impl Responder {
+println!("attempting update password for user {}", &claims.user_id);
     if req.new_password.len() < 6 {
         return HttpResponse::BadRequest()
             .json(ApiResponse::<()>::error("Password too short"));
@@ -300,7 +301,7 @@ pub async fn change_password(
         println!("Password update failed: {:?}", e);
         return HttpResponse::InternalServerError().finish();
     }
-
+println!("updated password for user {}", &user_id);
     // 🔥 revoke all sessions
     let _ = data.user_repo.revoke_refresh_token(&user_id).await;
 
