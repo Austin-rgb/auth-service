@@ -116,7 +116,7 @@ pub async fn create_access_token(username: &str, user_id: &str) -> Result<String
         Err(anyhow::anyhow!("Invalid signer response: {}", response))
     }
 }
-
+/*
 pub async fn validate_jwt(token: &str) -> Result<Claims, anyhow::Error> {
     let path = signer_socket();
 
@@ -145,3 +145,4 @@ pub async fn validate_jwt(token: &str) -> Result<Claims, anyhow::Error> {
         Err(anyhow::anyhow!("Invalid signer response: {}", response))
     }
 }
+*/

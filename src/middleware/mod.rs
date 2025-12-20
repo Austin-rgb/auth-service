@@ -5,8 +5,40 @@ use actix_web::HttpMessage;
 use actix_web::Error;
 use futures_util::future::{ready, LocalBoxFuture, Ready};
 use std::rc::Rc;
+use tokio::net::UnixStream;
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use serde_json::json;
 
-use crate::auth2::{self};
+use crate::common::{Claims,signer_socket};
+
+pub async fn validate_jwt(token: &str) -> Result<Claims, anyhow::Error> {
+    let path = signer_socket();
+
+    let stream = UnixStream::connect(&path).await?;
+    let (r, mut w) = stream.into_split();
+    let mut reader = BufReader::new(r);
+
+    let request = json!({
+        "cmd": "validate",
+        "token": token
+    });
+
+    w.write_all(format!("{}\n", request).as_bytes()).await?;
+
+    let mut response = String::new();
+    reader.read_line(&mut response).await?;
+
+    let response = response.trim();
+
+    if let Some(claims_json) = response.strip_prefix("VALID ") {
+        let claims: Claims = serde_json::from_str(claims_json)?;
+        Ok(claims)
+    } else if let Some(err) = response.strip_prefix("ERROR ") {
+        Err(anyhow::anyhow!("JWT validation failed: {}", err))
+    } else {
+        Err(anyhow::anyhow!("Invalid signer response: {}", response))
+    }
+}
 
 pub struct Auth;
 
@@ -44,44 +76,7 @@ where
     type Future = LocalBoxFuture<'static, Result<Self::Response, Self::Error>>;
 
     actix_web::dev::forward_ready!(service);
-/*
-    fn call(&self, req: ServiceRequest) -> Self::Future {
-        let auth_header = req.headers().get(header::AUTHORIZATION);
-        
-        match auth_header {
-            Some(header_value) => {
-                match header_value.to_str() {
-                    Ok(header_str) => {
-                        if header_str.starts_with("Bearer ") {
-                            let token = header_str.trim_start_matches("Bearer ").trim();
-                            
-                            match auth2::validate_jwt(token).await {
-                                Ok(claims) => {
-                                    // Inject claims into request extensions
-                                    req.extensions_mut().insert(claims);
-                                    let svc = Rc::clone(&self.service);
-                                    Box::pin(svc.call(req))
-                                }
-                                Err(e) => {
-                                    println!("JWT validation error: {:?}", e);
-                                    Box::pin(ready(Err(ErrorUnauthorized("Invalid or expired token"))))
-                                }
-                            }
-                        } else {
-                            Box::pin(ready(Err(ErrorUnauthorized("Invalid authorization header format"))))
-                        }
-                    }
-                    Err(_) => {
-                        Box::pin(ready(Err(ErrorUnauthorized("Invalid authorization header"))))
-                    }
-                }
-            }
-            None => {
-                Box::pin(ready(Err(ErrorUnauthorized("Missing authorization header"))))
-            }
-        }
-    }
-*/
+
 fn call(&self, req: ServiceRequest) -> Self::Future {
     let svc = Rc::clone(&self.service);
 
@@ -99,7 +94,7 @@ fn call(&self, req: ServiceRequest) -> Self::Future {
         let token = header_str.trim_start_matches("Bearer ").trim();
 
         // << NOW WE CAN AWAIT >>
-        let claims = match auth2::validate_jwt(token).await {
+        let claims = match validate_jwt(token).await {
             Ok(c) => c,
             Err(e) => {
                 println!("JWT validation error: {:?}", e);

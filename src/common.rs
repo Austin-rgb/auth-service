@@ -1,7 +1,7 @@
 use serde::{Serialize, Deserialize};
 use uuid::Uuid;
-use chrono::{Duration, Utc};
-
+use std::env;
+use chrono::{Duration,Utc};
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct Claims {
     pub sub: String,
@@ -11,6 +11,7 @@ pub struct Claims {
     pub iat: usize,
     pub jti: String, // new: unique token id (uuid)
 }
+
 impl Claims {
 
 pub fn new(username: String, user_id: String) -> Self {
@@ -26,4 +27,8 @@ pub fn new(username: String, user_id: String) -> Self {
             jti: Uuid::new_v4().to_string()
         }
     }
+}
+pub fn signer_socket() -> String {
+    let tmpdir = env::var("TMPDIR").unwrap();
+format!("{}/jwt-signer.sock", tmpdir)
 }
