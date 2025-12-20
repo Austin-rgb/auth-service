@@ -7,7 +7,7 @@ use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use tokio::net::UnixStream;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use serde_json::json;
-use crate::common::Claims;
+use crate::common::{Claims,signer_socket};
 
 pub struct AppState {
     pub user_repo: UserRepository,
@@ -48,11 +48,6 @@ access_token_expiry_minutes: env::var("ACCESS_TOKEN_EXPIRY_MINUTES")
 
         }
     }
-}
-
-fn signer_socket() -> String {
-    let tmpdir = env::var("TMPDIR").unwrap();
-format!("{}/jwt-signer.sock", tmpdir)
 }
 
 pub fn hash_password(password: &str) -> Result<String, bcrypt::BcryptError> {
