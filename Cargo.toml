@@ -15,7 +15,7 @@ path = "src/rs256_signer.rs"
 tokio = { version = "1.37", features = ["full"] }
 actix-web = "4.4"
 actix-rt = "2.9"
-jsonwebtoken = "9"
+jsonwebtoken = "10"
 serde = { version = "1", features = ["derive"] }
 chrono = { version = "0.4", features = ["serde"] }
 bcrypt = "0.15"
