@@ -1,0 +1,34 @@
+{
+  "permissions": [
+    {
+      "method": "GET",
+      "url": "/api/subscriptions/admin/plans",
+      "bit_id": 42
+    },
+    {
+      "method": "POST",
+      "url": "/api/subscriptions/admin/plans",
+      "bit_id": 43
+    },
+    {
+      "method": "GET",
+      "url": "/api/subscriptions/admin/plans/{id}",
+      "bit_id": 42
+    },
+    {
+      "method": "PUT",
+      "url": "/api/subscriptions/admin/plans/{id}",
+      "bit_id": 43
+    },
+    {
+      "method": "PATCH",
+      "url": "/api/subscriptions/admin/plans/{id}",
+      "bit_id": 43
+    },
+    {
+      "method": "DELETE",
+      "url": "/api/subscriptions/admin/plans/{id}",
+      "bit_id": 43
+    }
+  ]
+}

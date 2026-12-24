@@ -1,0 +1,16 @@
+[package]
+name = "auth-service"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+ferrumec-main ={path="../ferrumec-main"}
+ferrumec = {version="0.6",features=["local","pg"]}
+authnz = { git="https://github.com/ferrum-index/authnz" }
+authz = { git="https://github.com/ferrum-index/authz"}
+notification = {git="https://github.com/ferrum-index/notification"}
+semilive = {git="https://github.com/ferrum-index/semilive"}
+groups = {git = "https://github.com/ferrum-index/groups"}
+dotenvy = "0.15.7"
+tokio = { version = "1.54.1", features = ["rt-multi-thread"] }
+tracing = "0.1.44"
